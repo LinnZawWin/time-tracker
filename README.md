@@ -4,7 +4,7 @@ A single static page (`web/index.html`) for entering Time Entry records into an 
 
 ## What the page does
 
-- **Activity, Start time, End time, Duration** fields.
+- **Activity, Start time, End time, Duration, Category** fields.
 - **Start time** is filled from the End time of the latest entry (or now, if there are no entries).
 - Typing an **End time** calculates the **Duration**. Typing a **Duration** calculates the **End time**. Changing the Start time keeps whichever of the two you set last and recalculates the other.
 - Duration accepts `45` (minutes), `1:30`, `1h 30m`, `1.5h`, `90m`.
@@ -21,7 +21,7 @@ A single static page (`web/index.html`) for entering Time Entry records into an 
 2. **GitHub Pages**: repository Settings > Pages > Source: **GitHub Actions**. Pushing changes under `web/` to `main` deploys the page.
 3. Open the page, go to **Settings**, enter:
    - Dataverse URL, Tenant ID, App (client) ID
-   - Table logical name and the logical names of the Activity, Start time, End time and Duration columns (defaults: `lzw_timeentry`, `lzw_activity`, `lzw_starttime`, `lzw_endtime`, `lzw_duration`)
+   - Table logical name and column logical names. Defaults match the `lzw_timetrackingentry` activity table: `subject` (Activity), `actualstart`, `actualend`, `actualdurationminutes`, `lzw_category` (Category lookup, optional)
    - Whether the Duration column stores minutes or hours
 
 Settings and tokens are kept in the browser's localStorage only. Do not commit the Dataverse URL, tenant ID or client ID to this repository.

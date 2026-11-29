@@ -21,8 +21,8 @@ A single static page (`web/index.html`) for entering Time Entry records into an 
 2. **GitHub Pages**: repository Settings > Pages > Source: **GitHub Actions**. Pushing changes under `web/` to `main` deploys the page.
 3. Open the page, go to **Settings**, enter:
    - Dataverse URL, Tenant ID, App (client) ID
-   - Table logical name and column logical names. Defaults match the `lzw_timetrackingentry` activity table: `subject` (Activity), `actualstart`, `actualend`, `actualdurationminutes`, `lzw_category` (Category lookup, optional)
-   - Whether the Duration column stores minutes or hours
+
+The table and columns are fixed in `web/index.html` (`SCHEMA`): `lzw_timetrackingentry` with `subject` (Activity), `actualstart`, `actualend`, `actualdurationminutes` (minutes) and `lzw_category` (Category lookup).
 
 Settings and tokens are kept in the browser's localStorage only. Do not commit the Dataverse URL, tenant ID or client ID to this repository.
 

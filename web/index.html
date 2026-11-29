@@ -114,18 +114,6 @@ button:disabled{opacity:.5;cursor:default}
       <div class="field"><label for="s_tenant">Tenant ID</label><input id="s_tenant"></div>
       <div class="field"><label for="s_client">App (client) ID</label><input id="s_client"></div>
     </div>
-    <div class="field"><label for="s_table">Table logical name</label><input id="s_table"></div>
-    <div class="row">
-      <div class="field"><label for="s_colActivity">Activity column</label><input id="s_colActivity"></div>
-      <div class="field"><label for="s_colDuration">Duration column</label><input id="s_colDuration"></div>
-      <div class="field"><label for="s_colStart">Start time column</label><input id="s_colStart"></div>
-      <div class="field"><label for="s_colEnd">End time column</label><input id="s_colEnd"></div>
-      <div class="field"><label for="s_colCategory">Category column (optional)</label><input id="s_colCategory"></div>
-    </div>
-    <div class="field">
-      <label for="s_durUnit">Duration column stores</label>
-      <select id="s_durUnit"><option value="minutes">Minutes</option><option value="hours">Hours</option></select>
-    </div>
     <div class="hint">Redirect URI to register on the app (SPA platform): <code id="redirectUri"></code></div>
     <div class="actions" style="margin-top:12px">
       <button class="primary" id="btnSaveSettings" type="button">Save settings</button>
@@ -139,20 +127,21 @@ button:disabled{opacity:.5;cursor:default}
 "use strict";
 const $ = id => document.getElementById(id);
 const CFG_KEY = "tt_cfg", TOK_KEY = "tt_tok", PKCE_KEY = "tt_pkce";
-const DEFAULTS = {
-  url: "", tenant: "", client: "",
+/* Fixed table and columns (lzw_timetrackingentry activity table) */
+const SCHEMA = {
   table: "lzw_timetrackingentry",
   colActivity: "subject", colStart: "actualstart", colEnd: "actualend", colDuration: "actualdurationminutes",
   colCategory: "lzw_category",
   durUnit: "minutes"
 };
-const NAME_RE = /^[A-Za-z0-9_]+$/;
 
 function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 function drop(k) { try { localStorage.removeItem(k); } catch {} }
 
-let cfg = { ...DEFAULTS, ...load(CFG_KEY, {}) };
+const SETTING_KEYS = ["url", "tenant", "client"];
+const saved = load(CFG_KEY, {});
+let cfg = { url: saved.url || "", tenant: saved.tenant || "", client: saved.client || "", ...SCHEMA };
 let tok = load(TOK_KEY, null);
 const redirectUri = location.origin + location.pathname;
 const cfgReady = () => cfg.url && cfg.tenant && cfg.client;
@@ -548,7 +537,6 @@ function handleError(err) {
 }
 
 /* ---------- Settings ---------- */
-const SETTING_KEYS = ["url", "tenant", "client", "table", "colActivity", "colStart", "colEnd", "colDuration", "colCategory", "durUnit"];
 function openSettings() {
   for (const k of SETTING_KEYS) $("s_" + k).value = cfg[k];
   $("redirectUri").textContent = redirectUri;
@@ -560,13 +548,9 @@ function saveSettings() {
   for (const k of SETTING_KEYS) n[k] = $("s_" + k).value.trim();
   if (n.url && !/^https?:\/\//i.test(n.url)) n.url = "https://" + n.url;
   n.url = n.url.replace(/\/+$/, "");
-  for (const k of ["table", "colActivity", "colStart", "colEnd", "colDuration"])
-    if (!NAME_RE.test(n[k])) return notice(`"${n[k] || k}" is not a valid logical name.`, "err");
-  if (n.colCategory && !NAME_RE.test(n.colCategory)) return notice(`"${n.colCategory}" is not a valid logical name.`, "err");
-  for (const k of ["table", "colActivity", "colStart", "colEnd", "colDuration", "colCategory"]) n[k] = n[k].toLowerCase();
   if (n.url !== cfg.url || n.tenant !== cfg.tenant || n.client !== cfg.client) { tok = null; drop(TOK_KEY); }
-  cfg = { ...DEFAULTS, ...n, colCategory: n.colCategory };
-  store(CFG_KEY, cfg);
+  cfg = { ...n, ...SCHEMA };
+  store(CFG_KEY, n);
   show("settingsCard", false);
   notice("Settings saved.", "ok");
   init();

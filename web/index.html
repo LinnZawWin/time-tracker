@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Time Tracker</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--fg:#1b1f24;--muted:#5f6b7a;--line:#dce1e7;--accent:#2563eb;--accent-fg:#fff;--danger:#c62828;--ok:#2e7d32;--input:#fff;--sel:#eaf1ff}
+@media (prefers-color-scheme:dark){:root{--bg:#101317;--card:#191e24;--fg:#e6e9ee;--muted:#9aa5b1;--line:#2c333b;--accent:#5b93ff;--accent-fg:#fff;--danger:#ef5350;--ok:#66bb6a;--input:#11161b;--sel:#1d2a40}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+header h1{font-size:18px;margin:0}
+header .who{font-size:13px;color:var(--muted);margin-right:8px}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--fg);font:inherit;min-width:0}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.row{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.field{margin-bottom:12px}
+.inline{display:flex;gap:6px}
+.inline input{flex:1}
+button{font:inherit;padding:9px 14px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;white-space:nowrap}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button.danger{color:var(--danger)}
+button.small{padding:5px 10px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--muted);margin-top:4px;min-height:1.2em}
+.hint.err{color:var(--danger)}
+.hint:empty{display:none}
+#notice{font-size:14px;margin:0 0 12px;min-height:0}
+#notice.err{color:var(--danger)}#notice.ok{color:var(--ok)}
+.day{margin-top:14px}
+.day:first-child{margin-top:0}
+.day h3{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;margin:0 0 6px;font-weight:600}
+.entry{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;margin-bottom:6px;cursor:pointer;align-items:center;background:var(--card);color:var(--fg);width:100%;text-align:left;white-space:normal}
+.entry:hover{border-color:var(--accent)}
+.entry.sel{border-color:var(--accent);background:var(--sel)}
+.entry .t{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
+.entry .a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry .d{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.empty{color:var(--muted);font-size:14px}
+.hidden{display:none!important}
+@media (max-width:540px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Time Tracker</h1>
+  <div><span class="who" id="who"></span><button class="small" id="btnSettings" type="button">Settings</button></div>
+</header>
+<main>
+  <p id="notice"></p>
+
+  <section class="card hidden" id="signinCard">
+    <h2>Sign in</h2>
+    <p class="empty">Sign in with your Microsoft account to read and write Time Entry records in Dataverse.</p>
+    <button class="primary" id="btnSignin" type="button">Sign in</button>
+  </section>
+
+  <section class="card hidden" id="entryCard">
+    <h2><span id="formTitle">New entry</span></h2>
+    <form id="form" autocomplete="off">
+      <div class="field">
+        <label for="act">Activity</label>
+        <div id="actWrap"></div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="start">Start time</label>
+          <input type="datetime-local" id="start" required>
+          <div class="hint" id="startHint"></div>
+        </div>
+        <div class="field">
+          <label for="end">End time</label>
+          <div class="inline">
+            <input type="datetime-local" id="end">
+            <button type="button" id="btnNow" title="Set end time to now">Now</button>
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label for="dur">Duration</label>
+        <input id="dur" inputmode="text" placeholder="e.g. 45, 1:30, 1h 30m, 1.5h">
+        <div class="hint" id="durHint">Plain numbers are minutes.</div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="btnSave" type="submit">Save</button>
+        <button id="btnCancel" type="button" class="hidden">Cancel</button>
+        <button id="btnDelete" type="button" class="danger hidden">Delete</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card hidden" id="listCard">
+    <h2>Recent entries <button class="small" id="btnRefresh" type="button">Refresh</button></h2>
+    <div id="entries"></div>
+  </section>
+
+  <section class="card hidden" id="settingsCard">
+    <h2>Settings</h2>
+    <p class="empty">Saved in this browser only. Nothing here is stored in the repository.</p>
+    <div class="field"><label for="s_url">Dataverse URL</label><input id="s_url" placeholder="https://yourorg.crm6.dynamics.com"></div>
+    <div class="row">
+      <div class="field"><label for="s_tenant">Tenant ID</label><input id="s_tenant"></div>
+      <div class="field"><label for="s_client">App (client) ID</label><input id="s_client"></div>
+    </div>
+    <div class="field"><label for="s_table">Table logical name</label><input id="s_table"></div>
+    <div class="row">
+      <div class="field"><label for="s_colActivity">Activity column</label><input id="s_colActivity"></div>
+      <div class="field"><label for="s_colDuration">Duration column</label><input id="s_colDuration"></div>
+      <div class="field"><label for="s_colStart">Start time column</label><input id="s_colStart"></div>
+      <div class="field"><label for="s_colEnd">End time column</label><input id="s_colEnd"></div>
+    </div>
+    <div class="field">
+      <label for="s_durUnit">Duration column stores</label>
+      <select id="s_durUnit"><option value="minutes">Minutes</option><option value="hours">Hours</option></select>
+    </div>
+    <div class="hint">Redirect URI to register on the app (SPA platform): <code id="redirectUri"></code></div>
+    <div class="actions" style="margin-top:12px">
+      <button class="primary" id="btnSaveSettings" type="button">Save settings</button>
+      <button id="btnCloseSettings" type="button">Close</button>
+      <button id="btnSignout" type="button" class="danger">Sign out</button>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const CFG_KEY = "tt_cfg", TOK_KEY = "tt_tok", PKCE_KEY = "tt_pkce";
+const DEFAULTS = {
+  url: "", tenant: "", client: "",
+  table: "lzw_timeentry",
+  colActivity: "lzw_activity", colStart: "lzw_starttime", colEnd: "lzw_endtime", colDuration: "lzw_duration",
+  durUnit: "minutes"
+};
+const NAME_RE = /^[A-Za-z0-9_]+$/;
+
+function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+function drop(k) { try { localStorage.removeItem(k); } catch {} }
+
+let cfg = { ...DEFAULTS, ...load(CFG_KEY, {}) };
+let tok = load(TOK_KEY, null);
+const redirectUri = location.origin + location.pathname;
+const cfgReady = () => cfg.url && cfg.tenant && cfg.client;
+
+/* ---------- UI helpers ---------- */
+function notice(text, kind) { const n = $("notice"); n.textContent = text || ""; n.className = kind || ""; }
+function show(id, on) { $(id).classList.toggle("hidden", !on); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+/* ---------- Auth (OAuth 2.0 auth code + PKCE) ---------- */
+class AuthError extends Error { constructor() { super("Your session has ended. Please sign in."); } }
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const rand = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+const scope = () => `${cfg.url}/user_impersonation offline_access`;
+const authBase = () => `https://login.microsoftonline.com/${encodeURIComponent(cfg.tenant)}/oauth2/v2.0`;
+
+async function signIn() {
+  if (!cfgReady()) { openSettings(); notice("Fill in the Dataverse URL, Tenant ID and App ID first.", "err"); return; }
+  const v = rand(32), st = rand(16);
+  const ch = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+  sessionStorage.setItem(PKCE_KEY, JSON.stringify({ v, st }));
+  const p = new URLSearchParams({
+    client_id: cfg.client, response_type: "code", redirect_uri: redirectUri, response_mode: "query",
+    scope: scope(), state: st, code_challenge: ch, code_challenge_method: "S256"
+  });
+  location.assign(`${authBase()}/authorize?${p}`);
+}
+
+async function tokenRequest(params) {
+  const r = await fetch(`${authBase()}/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: cfg.client, scope: scope(), ...params })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.error || `Token request failed (${r.status})`);
+  tok = { access: j.access_token, refresh: j.refresh_token || tok?.refresh, exp: Date.now() + (j.expires_in - 120) * 1000 };
+  store(TOK_KEY, tok);
+}
+
+async function handleRedirect() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("code") && !q.has("error")) return;
+  history.replaceState(null, "", redirectUri);
+  if (q.has("error")) throw new Error(q.get("error_description") || q.get("error"));
+  const pk = JSON.parse(sessionStorage.getItem(PKCE_KEY) || "null");
+  sessionStorage.removeItem(PKCE_KEY);
+  if (!pk || pk.st !== q.get("state")) throw new Error("Sign-in state did not match. Please try again.");
+  await tokenRequest({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: redirectUri, code_verifier: pk.v });
+}
+
+async function accessToken(force) {
+  if (tok && !force && Date.now() < tok.exp) return tok.access;
+  if (tok?.refresh) {
+    try { await tokenRequest({ grant_type: "refresh_token", refresh_token: tok.refresh }); return tok.access; } catch {}
+  }
+  tok = null; drop(TOK_KEY);
+  throw new AuthError();
+}
+
+function signOut() { tok = null; drop(TOK_KEY); location.reload(); }
+
+/* ---------- Dataverse Web API ---------- */
+async function api(path, opts = {}, retry = true) {
+  const { method = "GET", body, headers = {} } = opts;
+  const r = await fetch(`${cfg.url}/api/data/v9.2/${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${await accessToken()}`,
+      Accept: "application/json", "OData-MaxVersion": "4.0", "OData-Version": "4.0",
+      ...(body ? { "Content-Type": "application/json; charset=utf-8" } : {}),
+      ...headers
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 401 && retry) { await accessToken(true); return api(path, opts, false); }
+  if (!r.ok) {
+    let m = `${r.status} ${r.statusText}`;
+    try { const j = await r.json(); m = j.error?.message || m; } catch {}
+    throw new Error(m);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+/* ---------- Schema (read from Dataverse metadata) ---------- */
+let S = null;
+async function loadSchema() {
+  const t = cfg.table, ent0 = `EntityDefinitions(LogicalName='${t}')`;
+  const cols = [cfg.colActivity, cfg.colStart, cfg.colEnd, cfg.colDuration];
+  const ent = await api(`${ent0}?$select=EntitySetName,PrimaryIdAttribute`);
+  const at = await api(`${ent0}/Attributes?$select=LogicalName,AttributeType&$filter=${cols.map(c => `LogicalName eq '${c}'`).join(" or ")}`);
+  const types = Object.fromEntries(at.value.map(a => [a.LogicalName, a.AttributeType]));
+  for (const c of cols) if (!types[c]) throw new Error(`Column "${c}" was not found on table "${t}". Check Settings.`);
+
+  const s = { set: ent.EntitySetName, id: ent.PrimaryIdAttribute, dt: {}, act: { type: types[cfg.colActivity] } };
+  const attr = c => `${ent0}/Attributes(LogicalName='${c}')`;
+
+  for (const c of [cfg.colStart, cfg.colEnd]) {
+    if (types[c] !== "DateTime") throw new Error(`Column "${c}" must be a Date and Time column.`);
+    const m = await api(`${attr(c)}/Microsoft.Dynamics.CRM.DateTimeAttributeMetadata?$select=DateTimeBehavior`);
+    s.dt[c] = m.DateTimeBehavior?.Value || "UserLocal";
+  }
+  if (!["Integer", "BigInt", "Decimal", "Double"].includes(types[cfg.colDuration]))
+    throw new Error(`Column "${cfg.colDuration}" must be a number column.`);
+
+  const a = s.act;
+  if (a.type === "String" || a.type === "Memo") {
+    a.kind = "text";
+  } else if (a.type === "Picklist") {
+    a.kind = "choice";
+    const m = await api(`${attr(cfg.colActivity)}/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)`);
+    a.options = m.OptionSet.Options.map(o => ({ v: String(o.Value), l: o.Label?.UserLocalizedLabel?.Label ?? String(o.Value) }));
+  } else if (a.type === "Lookup" || a.type === "Customer") {
+    a.kind = "lookup"; a.targets = []; a.options = [];
+    const rel = await api(`${ent0}/ManyToOneRelationships?$select=ReferencingAttribute,ReferencingEntityNavigationPropertyName,ReferencedEntity&$filter=ReferencingAttribute eq '${cfg.colActivity}'`);
+    for (const r of rel.value) {
+      const te = await api(`EntityDefinitions(LogicalName='${r.ReferencedEntity}')?$select=EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute,DisplayName`);
+      const tg = {
+        logical: r.ReferencedEntity, nav: r.ReferencingEntityNavigationPropertyName, set: te.EntitySetName,
+        idAttr: te.PrimaryIdAttribute, name: te.PrimaryNameAttribute,
+        label: te.DisplayName?.UserLocalizedLabel?.Label || r.ReferencedEntity
+      };
+      a.targets.push(tg);
+      const sel = `$select=${tg.idAttr},${tg.name}&$orderby=${tg.name}&$top=500`;
+      let recs;
+      try { recs = await api(`${tg.set}?${sel}&$filter=statecode eq 0`); } catch { recs = await api(`${tg.set}?${sel}`); }
+      for (const x of recs.value) a.options.push({ v: `${tg.logical}|${x[tg.idAttr]}`, l: x[tg.name] ?? "(no name)", g: tg.label });
+    }
+  } else {
+    throw new Error(`Activity column type "${a.type}" is not supported. Use a text, choice or lookup column.`);
+  }
+  S = s;
+}
+
+/* ---------- Date / duration helpers ---------- */
+const pad = n => String(n).padStart(2, "0");
+const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fromLocalInput = s => (s ? new Date(s) : null);
+const nowMinute = () => { const d = new Date(); d.setSeconds(0, 0); return d; };
+const isTzi = col => S.dt[col] === "TimeZoneIndependent";
+const toApi = (d, col) => (isTzi(col) ? `${toLocalInput(d)}:00` : d.toISOString());
+const fromApi = (v, col) => (v == null ? null : new Date(isTzi(col) ? v.replace(/Z$/, "") : v));
+const fmtTime = d => d ? d.toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit" }) : "?";
+const fmtDay = d => d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const fmtDur = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
+const fmtDurLong = m => m == null ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+const durToApi = m => (cfg.durUnit === "hours" ? Math.round(m / 60 * 100) / 100 : m);
+const durFromApi = v => (v == null ? null : Math.round(cfg.durUnit === "hours" ? v * 60 : v));
+
+/* Returns minutes, null for empty, NaN for unreadable. Accepts 90, 1:30, 1h30m, 1h 30m, 1.5h, 45m */
+function parseDur(s) {
+  s = String(s || "").trim().toLowerCase();
+  if (!s) return null;
+  let m;
+  if ((m = s.match(/^(\d+):([0-5]?\d)$/))) return +m[1] * 60 + +m[2];
+  if (/^\d+$/.test(s)) return +s;
+  if ((m = s.match(/^(?:(\d+(?:\.\d+)?)\s*h(?:rs?|ours?)?)?\s*(?:(\d+)\s*m(?:ins?|inutes?)?)?$/)) && (m[1] || m[2]))
+    return Math.round((+m[1] || 0) * 60 + (+m[2] || 0));
+  return NaN;
+}
+
+/* ---------- Form state ---------- */
+let editing = null;      // id of record being edited
+let lastEdited = "dur";  // which of end/duration the user set last
+let lastEnd = null;      // end time of the latest entry
+let recent = [];
+
+function setDurHint(text, err) { const h = $("durHint"); h.textContent = text; h.className = "hint" + (err ? " err" : ""); }
+
+function refreshDurHint() {
+  const s = fromLocalInput($("start").value), e = fromLocalInput($("end").value), m = parseDur($("dur").value);
+  if (Number.isNaN(m)) return setDurHint("Could not read that duration. Try 45, 1:30 or 1h 30m.", true);
+  if (s && e && e <= s) return setDurHint("End time must be after start time.", true);
+  if (m != null) return setDurHint(fmtDurLong(m));
+  setDurHint("Plain numbers are minutes.");
+}
+
+function endFromDur() {
+  const s = fromLocalInput($("start").value), m = parseDur($("dur").value);
+  if (s && m != null && !Number.isNaN(m)) $("end").value = toLocalInput(new Date(s.getTime() + m * 60000));
+  else if (m == null) $("end").value = "";
+}
+function durFromEnd() {
+  const s = fromLocalInput($("start").value), e = fromLocalInput($("end").value);
+  if (s && e && e > s) $("dur").value = fmtDur(Math.round((e - s) / 60000));
+  else $("dur").value = "";
+}
+
+function onEndInput() { lastEdited = "end"; durFromEnd(); refreshDurHint(); }
+function onDurInput() { lastEdited = "dur"; endFromDur(); refreshDurHint(); }
+function onStartInput() {
+  // Keep whichever value the user set last, recalculate the other one.
+  const m = parseDur($("dur").value);
+  if (lastEdited === "dur" && m != null && !Number.isNaN(m)) endFromDur();
+  else if ($("end").value) durFromEnd();
+  $("startHint").textContent = "";
+  refreshDurHint();
+}
+
+function actEl() { return $("act"); }
+function renderActivity() {
+  const a = S.act, w = $("actWrap");
+  w.innerHTML = "";
+  if (a.kind === "text") {
+    const i = document.createElement("input");
+    i.id = "act"; i.setAttribute("list", "actList"); i.required = true;
+    const dl = document.createElement("datalist"); dl.id = "actList";
+    w.append(i, dl);
+    return;
+  }
+  const sel = document.createElement("select");
+  sel.id = "act"; sel.required = true;
+  sel.append(new Option("Select an activity", ""));
+  const multi = a.kind === "lookup" && a.targets.length > 1;
+  const groups = {};
+  for (const o of a.options) {
+    let parent = sel;
+    if (multi) {
+      if (!groups[o.g]) { groups[o.g] = document.createElement("optgroup"); groups[o.g].label = o.g; sel.append(groups[o.g]); }
+      parent = groups[o.g];
+    }
+    parent.append(new Option(o.l, o.v));
+  }
+  w.append(sel);
+}
+
+function resetForm() {
+  editing = null; lastEdited = "dur";
+  $("formTitle").textContent = "New entry";
+  $("btnSave").textContent = "Save";
+  show("btnCancel", false); show("btnDelete", false);
+  $("start").value = toLocalInput(lastEnd || nowMinute());
+  $("startHint").textContent = lastEnd ? `From last entry (ended ${fmtTime(lastEnd)}, ${fmtDay(lastEnd)})` : "No previous entry, so this is now.";
+  $("end").value = ""; $("dur").value = "";
+  actEl().value = "";
+  refreshDurHint();
+  renderEntries();
+}
+
+function editEntry(rec) {
+  editing = rec.id; lastEdited = "end";
+  $("formTitle").textContent = "Edit entry";
+  $("btnSave").textContent = "Update";
+  show("btnCancel", true); show("btnDelete", true);
+  actEl().value = rec.actVal;
+  if (S.act.kind !== "text" && actEl().value !== rec.actVal && rec.actVal) {
+    actEl().append(new Option(rec.actLabel || "(current value)", rec.actVal)); actEl().value = rec.actVal;
+  }
+  $("start").value = rec.start ? toLocalInput(rec.start) : "";
+  $("startHint").textContent = "";
+  $("end").value = rec.end ? toLocalInput(rec.end) : "";
+  if (rec.end) durFromEnd(); else $("dur").value = rec.dur != null ? fmtDur(rec.dur) : "";
+  refreshDurHint();
+  renderEntries();
+  $("entryCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ---------- Data ---------- */
+async function loadLastEnd() {
+  const c = cfg.colEnd;
+  const r = await api(`${S.set}?$select=${c}&$filter=${c} ne null&$orderby=${c} desc&$top=1`);
+  lastEnd = r.value[0] ? fromApi(r.value[0][c], c) : null;
+}
+
+async function loadRecent() {
+  const a = S.act, actSel = a.kind === "lookup" ? `_${cfg.colActivity}_value` : cfg.colActivity;
+  const r = await api(
+    `${S.set}?$select=${S.id},${actSel},${cfg.colStart},${cfg.colEnd},${cfg.colDuration}&$orderby=${cfg.colStart} desc&$top=50`,
+    { headers: { Prefer: 'odata.include-annotations="*"' } }
+  );
+  recent = r.value.map(x => {
+    const raw = x[actSel];
+    return {
+      id: x[S.id],
+      start: fromApi(x[cfg.colStart], cfg.colStart),
+      end: fromApi(x[cfg.colEnd], cfg.colEnd),
+      dur: durFromApi(x[cfg.colDuration]),
+      actVal: raw == null ? "" : a.kind === "lookup" ? `${x[actSel + "@Microsoft.Dynamics.CRM.lookuplogicalname"]}|${raw}` : String(raw),
+      actLabel: x[actSel + "@OData.Community.Display.V1.FormattedValue"] ?? (raw == null ? "" : String(raw))
+    };
+  });
+  if (a.kind === "text") {
+    const dl = $("actList"); dl.innerHTML = "";
+    for (const v of [...new Set(recent.map(e => e.actLabel).filter(Boolean))]) dl.append(new Option(v));
+  }
+  renderEntries();
+}
+
+function renderEntries() {
+  const box = $("entries");
+  if (!recent.length) { box.innerHTML = `<p class="empty">No entries yet.</p>`; return; }
+  const days = new Map();
+  for (const e of recent) {
+    const k = e.start ? fmtDay(e.start) : "No start time";
+    if (!days.has(k)) days.set(k, []);
+    days.get(k).push(e);
+  }
+  box.innerHTML = "";
+  for (const [day, list] of days) {
+    const total = list.reduce((t, e) => t + (e.dur || 0), 0);
+    const d = document.createElement("div"); d.className = "day";
+    d.innerHTML = `<h3><span>${esc(day)}</span><span>${esc(fmtDurLong(total))}</span></h3>`;
+    for (const e of list) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "entry" + (e.id === editing ? " sel" : "");
+      b.innerHTML = `<span class="t">${esc(fmtTime(e.start))} to ${esc(fmtTime(e.end))}</span><span class="a">${esc(e.actLabel || "(no activity)")}</span><span class="d">${esc(fmtDurLong(e.dur))}</span>`;
+      b.addEventListener("click", () => editEntry(e));
+      d.append(b);
+    }
+    box.append(d);
+  }
+}
+
+async function saveEntry(ev) {
+  ev.preventDefault();
+  const s = fromLocalInput($("start").value), e = fromLocalInput($("end").value), m = parseDur($("dur").value);
+  const av = actEl().value.trim();
+  if (!av) return notice("Enter an activity.", "err");
+  if (!s) return notice("Enter a start time.", "err");
+  if (Number.isNaN(m)) return notice("Duration could not be read.", "err");
+  if (!e) return notice("Enter an end time or a duration.", "err");
+  if (e <= s) return notice("End time must be after start time.", "err");
+
+  const minutes = Math.round((e - s) / 60000);
+  const body = {
+    [cfg.colStart]: toApi(s, cfg.colStart),
+    [cfg.colEnd]: toApi(e, cfg.colEnd),
+    [cfg.colDuration]: durToApi(minutes)
+  };
+  const a = S.act;
+  if (a.kind === "text") body[cfg.colActivity] = av;
+  else if (a.kind === "choice") body[cfg.colActivity] = Number(av);
+  else {
+    const [logical, id] = av.split("|");
+    const tg = a.targets.find(t => t.logical === logical);
+    if (!tg) return notice("Unknown activity type.", "err");
+    body[`${tg.nav}@odata.bind`] = `/${tg.set}(${id})`;
+  }
+
+  const btn = $("btnSave"); btn.disabled = true;
+  try {
+    if (editing) await api(`${S.set}(${editing})`, { method: "PATCH", body, headers: { "If-Match": "*" } });
+    else await api(S.set, { method: "POST", body });
+    notice(editing ? "Entry updated." : `Saved ${fmtDurLong(minutes)}.`, "ok");
+    await loadLastEnd();
+    await loadRecent();
+    resetForm();
+    actEl().focus();
+  } catch (err) { handleError(err); }
+  finally { btn.disabled = false; }
+}
+
+async function deleteEntry() {
+  if (!editing || !confirm("Delete this entry?")) return;
+  try {
+    await api(`${S.set}(${editing})`, { method: "DELETE" });
+    notice("Entry deleted.", "ok");
+    await loadLastEnd(); await loadRecent(); resetForm();
+  } catch (err) { handleError(err); }
+}
+
+function handleError(err) {
+  if (err instanceof AuthError) { show("entryCard", false); show("listCard", false); show("signinCard", true); }
+  notice(err.message, "err");
+}
+
+/* ---------- Settings ---------- */
+const SETTING_KEYS = ["url", "tenant", "client", "table", "colActivity", "colStart", "colEnd", "colDuration", "durUnit"];
+function openSettings() {
+  for (const k of SETTING_KEYS) $("s_" + k).value = cfg[k];
+  $("redirectUri").textContent = redirectUri;
+  show("settingsCard", true);
+  $("settingsCard").scrollIntoView({ behavior: "smooth" });
+}
+function saveSettings() {
+  const n = {};
+  for (const k of SETTING_KEYS) n[k] = $("s_" + k).value.trim();
+  if (n.url && !/^https?:\/\//i.test(n.url)) n.url = "https://" + n.url;
+  n.url = n.url.replace(/\/+$/, "");
+  for (const k of ["table", "colActivity", "colStart", "colEnd", "colDuration"])
+    if (!NAME_RE.test(n[k])) return notice(`"${n[k] || k}" is not a valid logical name.`, "err");
+  n.table = n.table.toLowerCase();
+  for (const k of ["colActivity", "colStart", "colEnd", "colDuration"]) n[k] = n[k].toLowerCase();
+  if (n.url !== cfg.url || n.tenant !== cfg.tenant || n.client !== cfg.client) { tok = null; drop(TOK_KEY); }
+  cfg = { ...DEFAULTS, ...n };
+  store(CFG_KEY, cfg);
+  show("settingsCard", false);
+  notice("Settings saved.", "ok");
+  init();
+}
+
+/* ---------- Start up ---------- */
+async function init() {
+  show("signinCard", false); show("entryCard", false); show("listCard", false);
+  $("who").textContent = "";
+  try { await handleRedirect(); } catch (e) { notice(e.message, "err"); }
+  if (!cfgReady()) { openSettings(); return; }
+  if (!tok) { show("signinCard", true); return; }
+  try {
+    notice("Loading...");
+    await loadSchema();
+    renderActivity();
+    await loadLastEnd();
+    resetForm();
+    show("entryCard", true); show("listCard", true);
+    await loadRecent();
+    try { const w = await api("WhoAmI"); const u = await api(`systemusers(${w.UserId})?$select=fullname`); $("who").textContent = u.fullname || ""; } catch {}
+    if ($("notice").textContent === "Loading...") notice("");
+  } catch (e) { handleError(e); }
+}
+
+$("form").addEventListener("submit", saveEntry);
+$("start").addEventListener("input", onStartInput);
+$("end").addEventListener("input", onEndInput);
+$("dur").addEventListener("input", onDurInput);
+$("dur").addEventListener("blur", () => { const m = parseDur($("dur").value); if (m != null && !Number.isNaN(m)) $("dur").value = fmtDur(m); });
+$("btnNow").addEventListener("click", () => { $("end").value = toLocalInput(nowMinute()); onEndInput(); });
+$("btnCancel").addEventListener("click", () => { notice(""); resetForm(); });
+$("btnDelete").addEventListener("click", deleteEntry);
+$("btnRefresh").addEventListener("click", async () => { try { await loadLastEnd(); await loadRecent(); if (!editing) resetForm(); } catch (e) { handleError(e); } });
+$("btnSignin").addEventListener("click", signIn);
+$("btnSettings").addEventListener("click", openSettings);
+$("btnSaveSettings").addEventListener("click", saveSettings);
+$("btnCloseSettings").addEventListener("click", () => show("settingsCard", false));
+$("btnSignout").addEventListener("click", signOut);
+init();
+</script>
+</body>
+</html>

@@ -131,7 +131,7 @@ const CFG_KEY = "tt_cfg", TOK_KEY = "tt_tok", PKCE_KEY = "tt_pkce";
 const SCHEMA = {
   table: "lzw_timetrackingentry",
   colActivity: "subject", colStart: "actualstart", colEnd: "actualend", colDuration: "actualdurationminutes",
-  colCategory: "lzw_category",
+  colCategory: "", // Category lookup (lzw_category) hidden for now
   durUnit: "minutes"
 };
 
@@ -409,7 +409,7 @@ function fillSuggestions(id, f, key) {
   for (const v of [...new Set(recent.map(e => e[key].label).filter(Boolean))]) dl.append(new Option(v));
 }
 
-function resetForm() {
+function resetForm(endNow = true) {
   editing = null; lastEdited = "dur";
   $("formTitle").textContent = "New entry";
   $("btnSave").textContent = "Save";
@@ -417,6 +417,7 @@ function resetForm() {
   $("start").value = toLocalInput(lastEnd || nowMinute());
   $("startHint").textContent = lastEnd ? `From last entry (ended ${fmtTime(lastEnd)}, ${fmtDay(lastEnd)})` : "No previous entry, so this is now.";
   $("end").value = ""; $("dur").value = "";
+  if (endNow) { $("end").value = toLocalInput(nowMinute()); lastEdited = "end"; durFromEnd(); }
   actEl().value = "";
   if (S.cat) catEl().value = "";
   refreshDurHint();
@@ -516,7 +517,7 @@ async function saveEntry(ev) {
     notice(editing ? "Entry updated." : `Saved ${fmtDurLong(minutes)}.`, "ok");
     await loadLastEnd();
     await loadRecent();
-    resetForm();
+    resetForm(false);
     actEl().focus();
   } catch (err) { handleError(err); }
   finally { btn.disabled = false; }

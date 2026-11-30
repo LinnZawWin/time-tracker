@@ -94,7 +94,7 @@ button:disabled{opacity:.5;cursor:default}
         <div class="hint" id="durHint">Plain numbers are minutes.</div>
       </div>
       <div class="actions">
-        <button class="primary" id="btnSave" type="submit">Save</button>
+        <button class="primary" id="btnSave" type="submit">Create</button>
         <button id="btnCancel" type="button" class="hidden">Cancel</button>
         <button id="btnDelete" type="button" class="danger hidden">Delete</button>
       </div>
@@ -416,7 +416,7 @@ function fillSuggestions(id, f, key) {
 function resetForm(endNow = true) {
   editing = null; lastEdited = "dur";
   show("formTitle", false);
-  $("btnSave").textContent = "Save";
+  $("btnSave").textContent = "Create";
   show("btnCancel", false); show("btnDelete", false);
   $("start").value = toLocalInput(lastEnd || nowMinute());
   $("startHint").textContent = lastEnd ? `From last entry (ended ${fmtTime(lastEnd)}, ${fmtDay(lastEnd)})` : "No previous entry, so this is now.";

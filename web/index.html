@@ -64,7 +64,7 @@ button:disabled{opacity:.5;cursor:default}
   </section>
 
   <section class="card hidden" id="entryCard">
-    <h2><span id="formTitle">New entry</span></h2>
+    <h2 id="formTitle" class="hidden">Edit entry</h2>
     <form id="form" autocomplete="off">
       <div class="field">
         <label for="act">Activity</label>
@@ -415,7 +415,7 @@ function fillSuggestions(id, f, key) {
 
 function resetForm(endNow = true) {
   editing = null; lastEdited = "dur";
-  $("formTitle").textContent = "New entry";
+  show("formTitle", false);
   $("btnSave").textContent = "Save";
   show("btnCancel", false); show("btnDelete", false);
   $("start").value = toLocalInput(lastEnd || nowMinute());
@@ -430,7 +430,7 @@ function resetForm(endNow = true) {
 
 function editEntry(rec) {
   editing = rec.id; lastEdited = "end";
-  $("formTitle").textContent = "Edit entry";
+  show("formTitle", true);
   $("btnSave").textContent = "Update";
   show("btnCancel", true); show("btnDelete", true);
   setFieldValue(actEl(), S.act, rec.act.val, rec.act.label);

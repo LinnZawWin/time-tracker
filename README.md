@@ -6,7 +6,7 @@ A single static page (`web/index.html`) for entering Time Entry records into an 
 
 ## What the page does
 
-- **Activity, Start time, End time, Duration** fields. End time defaults to now when the page opens.
+- **Activity, Start time, End time, Duration** fields. End time defaults to now when the page opens and after each save, so you can log an earlier entry and then the next one up to now.
 - **Start time** is filled from the End time of the latest entry (or now, if there are no entries).
 - Typing an **End time** calculates the **Duration**. Typing a **Duration** calculates the **End time**. Changing the Start time keeps whichever of the two you set last and recalculates the other.
 - Duration accepts `45` (minutes), `1:30`, `1h 30m`, `1.5h`, `90m`.

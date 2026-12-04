@@ -23,6 +23,8 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .field{margin-bottom:12px}
 .inline{display:flex;gap:6px}
 .inline input{flex:1}
+.inline input.tm{flex:0 0 5.5em;text-align:center}
+.inline input.tm.bad{border-color:var(--danger)}
 button{font:inherit;padding:9px 14px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;white-space:nowrap}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 button.danger{color:var(--danger)}
@@ -75,14 +77,18 @@ button:disabled{opacity:.5;cursor:default}
       </div>
       <div class="row">
         <div class="field">
-          <label for="start">Start time</label>
-          <input type="datetime-local" id="start" required>
+          <label for="startD">Start time</label>
+          <div class="inline">
+            <input type="date" id="startD" required>
+            <input class="tm" id="startT" required inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off" aria-label="Start time (24-hour)">
+          </div>
           <div class="hint" id="startHint"></div>
         </div>
         <div class="field">
-          <label for="end">End time</label>
+          <label for="endD">End time</label>
           <div class="inline">
-            <input type="datetime-local" id="end">
+            <input type="date" id="endD">
+            <input class="tm" id="endT" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off" aria-label="End time (24-hour)">
             <button type="button" id="btnNow" title="Set end time to now">Now</button>
           </div>
         </div>
@@ -314,7 +320,18 @@ const nowMinute = () => { const d = new Date(); d.setSeconds(0, 0); return d; };
 const isTzi = col => S.dt[col] === "TimeZoneIndependent";
 const toApi = (d, col) => (isTzi(col) ? `${toLocalInput(d)}:00` : d.toISOString());
 const fromApi = (v, col) => (v == null ? null : new Date(isTzi(col) ? v.replace(/Z$/, "") : v));
-const fmtTime = d => d ? d.toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "?";
+const fmtTime = d => d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "?";
+// 24-hour time entry: accepts 19:56, 7:05, 1956 or 705. Returns "HH:MM" or null.
+const parseTime = t => {
+  const m = String(t).trim().match(/^(\d{1,2}):?(\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return `${pad(+m[1])}:${m[2]}`;
+};
+// Date + time field pair that reads and writes the same "YYYY-MM-DDTHH:MM" value a datetime-local input did.
+const DT = id => ({
+  get value() { const d = $(id + "D").value, t = parseTime($(id + "T").value); return d && t ? `${d}T${t}` : ""; },
+  set value(v) { const [d = "", t = ""] = v ? v.split("T") : []; $(id + "D").value = d; $(id + "T").value = t.slice(0, 5); $(id + "T").classList.remove("bad"); },
+});
 const fmtDay = d => d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const fmtDur = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 const fmtDurLong = m => m == null ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
@@ -345,7 +362,7 @@ let recentMore = false;         // whether more entries exist beyond the limit
 function setDurHint(text, err) { const h = $("durHint"); h.textContent = text; h.className = "hint" + (err ? " err" : ""); }
 
 function refreshDurHint() {
-  const s = fromLocalInput($("start").value), e = fromLocalInput($("end").value), m = parseDur($("dur").value);
+  const s = fromLocalInput(DT("start").value), e = fromLocalInput(DT("end").value), m = parseDur($("dur").value);
   if (Number.isNaN(m)) return setDurHint("Could not read that duration. Try 45, 1:30 or 1h 30m.", true);
   if (s && e && e <= s) return setDurHint("End time must be after start time.", true);
   if (m != null) return setDurHint(fmtDurLong(m));
@@ -353,12 +370,12 @@ function refreshDurHint() {
 }
 
 function endFromDur() {
-  const s = fromLocalInput($("start").value), m = parseDur($("dur").value);
-  if (s && m != null && !Number.isNaN(m)) $("end").value = toLocalInput(new Date(s.getTime() + m * 60000));
-  else if (m == null) $("end").value = "";
+  const s = fromLocalInput(DT("start").value), m = parseDur($("dur").value);
+  if (s && m != null && !Number.isNaN(m)) DT("end").value = toLocalInput(new Date(s.getTime() + m * 60000));
+  else if (m == null) DT("end").value = "";
 }
 function durFromEnd() {
-  const s = fromLocalInput($("start").value), e = fromLocalInput($("end").value);
+  const s = fromLocalInput(DT("start").value), e = fromLocalInput(DT("end").value);
   if (s && e && e > s) $("dur").value = fmtDur(Math.round((e - s) / 60000));
   else $("dur").value = "";
 }
@@ -369,7 +386,7 @@ function onStartInput() {
   // Keep whichever value the user set last, recalculate the other one.
   const m = parseDur($("dur").value);
   if (lastEdited === "dur" && m != null && !Number.isNaN(m)) endFromDur();
-  else if ($("end").value) durFromEnd();
+  else if (DT("end").value) durFromEnd();
   $("startHint").textContent = "";
   refreshDurHint();
 }
@@ -416,11 +433,11 @@ function resetForm(endNow = true) {
   editing = null; lastEdited = "dur";
   $("btnSave").textContent = "Create";
   show("btnCancel", false); show("btnDelete", false);
-  $("start").value = toLocalInput(lastEnd || nowMinute());
+  DT("start").value = toLocalInput(lastEnd || nowMinute());
   $("startHint").textContent = lastEnd ? `From last entry (ended ${fmtTime(lastEnd)}, ${fmtDay(lastEnd)})` : "No previous entry, so this is now.";
-  $("end").value = ""; $("dur").value = "";
+  DT("end").value = ""; $("dur").value = "";
   // End time defaults to now, unless the start (last entry's end) is not earlier than now.
-  if (endNow && nowMinute() > fromLocalInput($("start").value)) { $("end").value = toLocalInput(nowMinute()); lastEdited = "end"; durFromEnd(); }
+  if (endNow && nowMinute() > fromLocalInput(DT("start").value)) { DT("end").value = toLocalInput(nowMinute()); lastEdited = "end"; durFromEnd(); }
   actEl().value = "";
   if (S.cat) catEl().value = "";
   refreshDurHint();
@@ -433,9 +450,9 @@ function editEntry(rec) {
   show("btnCancel", true); show("btnDelete", true);
   setFieldValue(actEl(), S.act, rec.act.val, rec.act.label);
   if (S.cat) setFieldValue(catEl(), S.cat, rec.cat.val, rec.cat.label);
-  $("start").value = rec.start ? toLocalInput(rec.start) : "";
+  DT("start").value = rec.start ? toLocalInput(rec.start) : "";
   $("startHint").textContent = "";
-  $("end").value = rec.end ? toLocalInput(rec.end) : "";
+  DT("end").value = rec.end ? toLocalInput(rec.end) : "";
   if (rec.end) durFromEnd(); else $("dur").value = rec.dur != null ? fmtDur(rec.dur) : "";
   refreshDurHint();
   renderEntries();
@@ -498,7 +515,7 @@ function renderEntries() {
 
 async function saveEntry(ev) {
   ev.preventDefault();
-  const s = fromLocalInput($("start").value), e = fromLocalInput($("end").value), m = parseDur($("dur").value);
+  const s = fromLocalInput(DT("start").value), e = fromLocalInput(DT("end").value), m = parseDur($("dur").value);
   const av = actEl().value.trim();
   if (!av) return notice("Enter an activity.", "err");
   if (!s) return notice("Enter a start time.", "err");
@@ -583,11 +600,18 @@ async function init() {
 }
 
 $("form").addEventListener("submit", saveEntry);
-$("start").addEventListener("input", onStartInput);
-$("end").addEventListener("input", onEndInput);
+for (const [id, fn] of [["start", onStartInput], ["end", onEndInput]]) {
+  $(id + "D").addEventListener("input", fn);
+  $(id + "T").addEventListener("input", fn);
+  $(id + "T").addEventListener("blur", e => {
+    const t = parseTime(e.target.value);
+    if (t) e.target.value = t;
+    e.target.classList.toggle("bad", !!e.target.value && !t);
+  });
+}
 $("dur").addEventListener("input", onDurInput);
 $("dur").addEventListener("blur", () => { const m = parseDur($("dur").value); if (m != null && !Number.isNaN(m)) $("dur").value = fmtDur(m); });
-$("btnNow").addEventListener("click", () => { $("end").value = toLocalInput(nowMinute()); onEndInput(); });
+$("btnNow").addEventListener("click", () => { DT("end").value = toLocalInput(nowMinute()); onEndInput(); });
 $("btnCancel").addEventListener("click", () => { notice(""); resetForm(); });
 $("btnDelete").addEventListener("click", deleteEntry);
 $("btnRefresh").addEventListener("click", async () => { try { await loadLastEnd(); await loadRecent(); if (!editing) resetForm(); } catch (e) { handleError(e); } });

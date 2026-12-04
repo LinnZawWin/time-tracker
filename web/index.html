@@ -534,7 +534,7 @@ async function saveEntry(ev) {
     writeField(body, S.act, av, !!editing);
     if (S.cat) writeField(body, S.cat, catEl().value.trim(), !!editing);
     if (editing) await api(`${S.set}(${editing})`, { method: "PATCH", body, headers: { "If-Match": "*" } });
-    else await api(S.set, { method: "POST", body });
+    else { await api(S.set, { method: "POST", body }); recentLimit++; } // keep every entry added this session in view
     notice(editing ? "Entry updated." : `Saved ${fmtDurLong(minutes)}.`, "ok");
     await loadLastEnd();
     await loadRecent();
@@ -549,6 +549,7 @@ async function deleteEntry() {
   try {
     await api(`${S.set}(${editing})`, { method: "DELETE" });
     notice("Entry deleted.", "ok");
+    recentLimit = Math.max(RECENT_FIRST, recentLimit - 1);
     await loadLastEnd(); await loadRecent(); resetForm();
   } catch (err) { handleError(err); }
 }

@@ -314,7 +314,7 @@ const nowMinute = () => { const d = new Date(); d.setSeconds(0, 0); return d; };
 const isTzi = col => S.dt[col] === "TimeZoneIndependent";
 const toApi = (d, col) => (isTzi(col) ? `${toLocalInput(d)}:00` : d.toISOString());
 const fromApi = (v, col) => (v == null ? null : new Date(isTzi(col) ? v.replace(/Z$/, "") : v));
-const fmtTime = d => d ? d.toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit" }) : "?";
+const fmtTime = d => d ? d.toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "?";
 const fmtDay = d => d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const fmtDur = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
 const fmtDurLong = m => m == null ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;

@@ -39,13 +39,13 @@ button:disabled{opacity:.5;cursor:default}
 .day{margin-top:14px}
 .day:first-child{margin-top:0}
 .day h3{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;margin:0 0 6px;font-weight:600}
-.entry{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;margin-bottom:6px;cursor:pointer;align-items:center;background:var(--card);color:var(--fg);width:100%;text-align:left;white-space:normal}
+.entry{display:grid;grid-template-columns:7em minmax(0,1fr) 6.4em;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;margin-bottom:6px;cursor:pointer;align-items:center;background:var(--card);color:var(--fg);width:100%;text-align:left;white-space:normal}
 .entry:hover{border-color:var(--accent)}
 .entry.sel{border-color:var(--accent);background:var(--sel)}
 .entry .t{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
 .entry .a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry .c{color:var(--muted);font-size:13px;margin-left:6px}
-.entry .d{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.entry .d{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;text-align:right}
 .empty{color:var(--muted);font-size:14px}
 .hidden{display:none!important}
 @media (max-width:540px){.row{grid-template-columns:1fr}}

@@ -132,7 +132,7 @@ button:disabled{opacity:.5;cursor:default}
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const CFG_KEY = "tt_cfg", TOK_KEY = "tt_tok", PKCE_KEY = "tt_pkce";
+const CFG_KEY = "tt_cfg", TOK_KEY = "tt_tok", PKCE_KEY = "tt_pkce", AUTO_KEY = "tt_auto";
 /* Fixed table and columns (lzw_timetrackingentry activity table) */
 const SCHEMA = {
   table: "lzw_timetrackingentry",
@@ -555,7 +555,19 @@ async function deleteEntry() {
 }
 
 function handleError(err) {
-  if (err instanceof AuthError) { show("entryCard", false); show("listCard", false); show("signinCard", true); }
+  if (err instanceof AuthError) {
+    show("entryCard", false); show("listCard", false);
+    // Sign in again automatically. Microsoft returns straight away while its own sign-in is still valid.
+    // Skip if an automatic sign-in was tried in the last minute, so a failing sign-in cannot loop.
+    const last = Number(sessionStorage.getItem(AUTO_KEY) || 0);
+    if (Date.now() - last > 60000) {
+      sessionStorage.setItem(AUTO_KEY, String(Date.now()));
+      notice("Signing in...");
+      signIn();
+      return;
+    }
+    show("signinCard", true);
+  }
   notice(err.message, "err");
 }
 

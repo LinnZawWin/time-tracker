@@ -69,7 +69,7 @@ button:disabled{opacity:.5;cursor:default}
     <form id="form" autocomplete="off">
       <div class="field">
         <label for="act">Activity</label>
-        <div id="actWrap"></div>
+        <div id="actWrap"><input id="act" list="actList" required autocomplete="off"><datalist id="actList"></datalist></div>
       </div>
       <div class="field hidden" id="catField">
         <label for="cat">Category</label>
@@ -175,7 +175,7 @@ function snapshot() {
 }
 function restore(v) {
   for (const id of FORM_IDS) if (v[id] != null) $(id).value = v[id];
-  if (v.act && $("act")) setFieldValue($("act"), S.act, v.act, v.act);
+  if (v.act) $("act").value = v.act;
   if (v.cat && $("cat") && S.cat) setFieldValue($("cat"), S.cat, v.cat, v.cat);
   if (v.lastEdited) lastEdited = v.lastEdited;
   $("startHint").textContent = "";
@@ -347,7 +347,9 @@ async function loadSchema() {
   }
   if (!["Integer", "BigInt", "Decimal", "Double"].includes(types[cfg.colDuration]))
     throw new Error(`Column "${cfg.colDuration}" must be a number column.`);
-  s.act = await loadFieldMeta(cfg.colActivity, types[cfg.colActivity], "Activity");
+  // Activity is a plain text box in the page itself, so it can be typed in before anything has loaded.
+  if (!["String", "Memo"].includes(types[cfg.colActivity])) throw new Error(`Column "${cfg.colActivity}" must be a text column.`);
+  s.act = { col: cfg.colActivity, kind: "text" };
   s.cat = cfg.colCategory ? await loadFieldMeta(cfg.colCategory, types[cfg.colCategory], "Category") : null;
   S = s;
 }
@@ -483,12 +485,8 @@ function renderField(f, id, wrapId, required) {
   w.append(sel);
 }
 function renderFields() {
-  if (!S) { // first visit, nothing cached yet
-    $("actWrap").innerHTML = `<input id="act" disabled placeholder="Loading...">`;
-    show("catField", false);
-    return;
-  }
-  renderField(S.act, "act", "actWrap", true);
+  // Activity is fixed in the HTML (a text box with suggestions), so it is never re-rendered.
+  if (!S) { show("catField", false); return; }
   show("catField", !!S.cat);
   if (S.cat) renderField(S.cat, "cat", "catWrap", false);
 }

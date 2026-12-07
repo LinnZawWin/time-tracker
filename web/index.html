@@ -133,6 +133,10 @@ button:disabled{opacity:.5;cursor:default}
 "use strict";
 const $ = id => document.getElementById(id);
 const CFG_KEY = "tt_cfg", TOK_KEY = "tt_tok", PKCE_KEY = "tt_pkce", AUTO_KEY = "tt_auto";
+// Cached copies so the form shows straight away while the page loads (browser only, never in the repo).
+const SCHEMA_KEY = "tt_schema", LAST_KEY = "tt_lastend", DRAFT_KEY = "tt_draft";
+// The page also runs inside the hidden sign-in frame (silentSignIn): it must do nothing there.
+const IN_FRAME = window !== window.top;
 /* Fixed table and columns (lzw_timetrackingentry activity table) */
 const SCHEMA = {
   table: "lzw_timetrackingentry",
@@ -155,6 +159,28 @@ const cfgReady = () => cfg.url && cfg.tenant && cfg.client;
 /* ---------- UI helpers ---------- */
 function notice(text, kind) { const n = $("notice"); n.textContent = text || ""; n.className = kind || ""; }
 function show(id, on) { $(id).classList.toggle("hidden", !on); }
+// While the page loads, the form can be filled in but the buttons that need Dataverse are disabled.
+const LOAD_BTNS = ["btnSave", "btnDelete", "btnRefresh", "btnMore"];
+let loading = false, touched = false;
+function setLoading(on) {
+  loading = on;
+  for (const id of LOAD_BTNS) $(id).disabled = on;
+}
+// Form values, kept when the page re-renders the form after loading or comes back from Microsoft sign-in.
+const FORM_IDS = ["startD", "startT", "endD", "endT", "dur"];
+function snapshot() {
+  const v = Object.fromEntries(FORM_IDS.map(id => [id, $(id).value]));
+  v.act = $("act")?.value || ""; v.cat = $("cat")?.value || ""; v.lastEdited = lastEdited;
+  return v;
+}
+function restore(v) {
+  for (const id of FORM_IDS) if (v[id] != null) $(id).value = v[id];
+  if (v.act && $("act")) setFieldValue($("act"), S.act, v.act, v.act);
+  if (v.cat && $("cat") && S.cat) setFieldValue($("cat"), S.cat, v.cat, v.cat);
+  if (v.lastEdited) lastEdited = v.lastEdited;
+  $("startHint").textContent = "";
+  refreshDurHint();
+}
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
 /* ---------- Auth (OAuth 2.0 auth code + PKCE) ---------- */
@@ -199,13 +225,51 @@ async function handleRedirect() {
   await tokenRequest({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: redirectUri, code_verifier: pk.v });
 }
 
-async function accessToken(force) {
-  if (tok && !force && Date.now() < tok.exp) return tok.access;
+// Sign in again without leaving the page: Microsoft's sign-in in a hidden frame with prompt=none. It works while the
+// Microsoft session is still valid and the browser lets the frame use its cookies; otherwise it fails within 10 seconds.
+async function silentSignIn() {
+  const v = rand(32), st = rand(16);
+  const ch = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+  const p = new URLSearchParams({
+    client_id: cfg.client, response_type: "code", redirect_uri: redirectUri, response_mode: "query",
+    scope: scope(), state: st, code_challenge: ch, code_challenge_method: "S256", prompt: "none"
+  });
+  const f = document.createElement("iframe");
+  f.style.display = "none"; f.setAttribute("aria-hidden", "true");
+  f.src = `${authBase()}/authorize?${p}`;
+  document.body.append(f);
+  let url;
+  try {
+    url = await new Promise((resolve, reject) => {
+      const t0 = Date.now();
+      const iv = setInterval(() => {
+        let href = "";
+        try { href = f.contentWindow.location.href; } catch { /* still on Microsoft's page */ }
+        if (href.startsWith(redirectUri) && /[?&](code|error)=/.test(href)) { clearInterval(iv); resolve(href); }
+        else if (Date.now() - t0 > 10000) { clearInterval(iv); reject(new Error("Silent sign-in timed out.")); }
+      }, 100);
+    });
+  } finally { f.remove(); }
+  const q = new URL(url).searchParams;
+  if (q.get("state") !== st || !q.get("code")) throw new Error(q.get("error_description") || q.get("error") || "Silent sign-in failed.");
+  await tokenRequest({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: redirectUri, code_verifier: v });
+}
+
+// One renewal at a time, shared by every request waiting for a token.
+let renewing = null;
+async function renewToken() {
   if (tok?.refresh) {
-    try { await tokenRequest({ grant_type: "refresh_token", refresh_token: tok.refresh }); return tok.access; } catch {}
+    try { await tokenRequest({ grant_type: "refresh_token", refresh_token: tok.refresh }); return; } catch {}
   }
+  try { await silentSignIn(); return; } catch {}
   tok = null; drop(TOK_KEY);
   throw new AuthError();
+}
+async function accessToken(force) {
+  if (tok && !force && Date.now() < tok.exp) return tok.access;
+  renewing ||= renewToken().finally(() => { renewing = null; });
+  await renewing;
+  return tok.access;
 }
 
 function signOut() { tok = null; drop(TOK_KEY); location.reload(); }
@@ -419,6 +483,11 @@ function renderField(f, id, wrapId, required) {
   w.append(sel);
 }
 function renderFields() {
+  if (!S) { // first visit, nothing cached yet
+    $("actWrap").innerHTML = `<input id="act" disabled placeholder="Loading...">`;
+    show("catField", false);
+    return;
+  }
   renderField(S.act, "act", "actWrap", true);
   show("catField", !!S.cat);
   if (S.cat) renderField(S.cat, "cat", "catWrap", false);
@@ -439,7 +508,7 @@ function resetForm(endNow = true) {
   // End time defaults to now, unless the start (last entry's end) is not earlier than now.
   if (endNow && nowMinute() > fromLocalInput(DT("start").value)) { DT("end").value = toLocalInput(nowMinute()); lastEdited = "end"; durFromEnd(); }
   actEl().value = "";
-  if (S.cat) catEl().value = "";
+  if (S?.cat) catEl().value = "";
   refreshDurHint();
   renderEntries();
 }
@@ -464,6 +533,7 @@ async function loadLastEnd() {
   const c = cfg.colEnd;
   const r = await api(`${S.set}?$select=${c}&$filter=${c} ne null&$orderby=${c} desc&$top=1`);
   lastEnd = r.value[0] ? fromApi(r.value[0][c], c) : null;
+  store(LAST_KEY, lastEnd ? lastEnd.toISOString() : null);
 }
 
 async function loadRecent() {
@@ -490,6 +560,7 @@ async function loadRecent() {
 function renderEntries() {
   const box = $("entries");
   show("moreWrap", recentMore);
+  if (loading && !recent.length) { box.innerHTML = `<p class="empty">Loading...</p>`; return; }
   if (!recent.length) { box.innerHTML = `<p class="empty">No entries yet.</p>`; return; }
   const days = new Map();
   for (const e of recent) {
@@ -556,12 +627,13 @@ async function deleteEntry() {
 
 function handleError(err) {
   if (err instanceof AuthError) {
-    show("entryCard", false); show("listCard", false);
     // Sign in again automatically. Microsoft returns straight away while its own sign-in is still valid.
     // Skip if an automatic sign-in was tried in the last minute, so a failing sign-in cannot loop.
     const last = Number(sessionStorage.getItem(AUTO_KEY) || 0);
     if (Date.now() - last > 60000) {
       sessionStorage.setItem(AUTO_KEY, String(Date.now()));
+      // Keep a new entry that was being typed, to put it back after sign-in.
+      if (!editing && $("act")) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(snapshot()));
       notice("Signing in...");
       signIn();
       return;
@@ -598,21 +670,43 @@ async function init() {
   try { await handleRedirect(); } catch (e) { notice(e.message, "err"); }
   if (!cfgReady()) { openSettings(); return; }
   if (!tok) { show("signinCard", true); return; }
+
+  // Show the form at once from the cached schema and last end time; the buttons wait for the data.
+  const cached = load(SCHEMA_KEY, null), cachedLast = load(LAST_KEY, null);
+  S = cached && cached.table === cfg.table ? cached.s : null;
+  lastEnd = cachedLast ? new Date(cachedLast) : null;
+  recent = []; recentMore = false; touched = false;
+  setLoading(true);
+  renderFields();
+  resetForm();
+  const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
+  sessionStorage.removeItem(DRAFT_KEY);
+  if (draft && S) { restore(draft); touched = true; }
+  show("entryCard", true); show("listCard", true);
+  notice("Loading...");
   try {
-    notice("Loading...");
     await loadSchema();
+    store(SCHEMA_KEY, { table: cfg.table, s: S });
     recentLimit = RECENT_FIRST;
-    renderFields();
     await loadLastEnd();
+    // Keep what was typed while loading (or the draft from before sign-in); otherwise start from the fresh data.
+    const keep = touched ? snapshot() : draft;
+    renderFields();
     resetForm();
-    show("entryCard", true); show("listCard", true);
+    if (keep) restore(keep);
+    setLoading(false);
     await loadRecent();
-    try { const w = await api("WhoAmI"); const u = await api(`systemusers(${w.UserId})?$select=fullname`); $("who").textContent = u.fullname || ""; } catch {}
     if ($("notice").textContent === "Loading...") notice("");
+    try { const w = await api("WhoAmI"); const u = await api(`systemusers(${w.UserId})?$select=fullname`); $("who").textContent = u.fullname || ""; } catch {}
   } catch (e) { handleError(e); }
 }
 
 $("form").addEventListener("submit", saveEntry);
+$("form").addEventListener("input", () => { if (loading) touched = true; });
+// Coming back to a page left open: renew an expired sign-in in the background before the next save.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && tok && Date.now() >= tok.exp && !IN_FRAME) accessToken().catch(() => {});
+});
 for (const [id, fn] of [["start", onStartInput], ["end", onEndInput]]) {
   $(id + "D").addEventListener("input", fn);
   $(id + "T").addEventListener("input", fn);
@@ -639,7 +733,7 @@ $("btnSettings").addEventListener("click", openSettings);
 $("btnSaveSettings").addEventListener("click", saveSettings);
 $("btnCloseSettings").addEventListener("click", () => show("settingsCard", false));
 $("btnSignout").addEventListener("click", signOut);
-init();
+if (!IN_FRAME) init();
 </script>
 </body>
 </html>

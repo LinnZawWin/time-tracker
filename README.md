@@ -14,6 +14,8 @@ A single static page (`web/index.html`) for entering Time Entry records into an 
 - Recent entries (last 50) grouped by day with a daily total. Click one to edit or delete it.
 - The Activity input adapts to the column type, read from Dataverse metadata: text (with suggestions from recent entries), choice (dropdown), or lookup (dropdown of active records of the target table).
 - Date and Time columns with *User Local* and *Time Zone Independent* behaviour are both handled.
+- **Loading** (owner, 2026-12-07): the form shows at once, from the schema and last end time cached in the browser; Create, Delete, Refresh and Load more stay disabled until the fresh data is in. Anything typed meanwhile is kept.
+- **Expired session**: the page renews the sign-in in the background (refresh token, then Microsoft sign-in in a hidden frame with `prompt=none`), so a save after a long break goes through without leaving the page. Only when that fails (the Microsoft session has ended, or the browser blocks the frame's cookies, as Safari does) does it go to the Microsoft sign-in page; a new entry being typed is kept and put back afterwards. Returning to the tab renews an expired token straight away.
 
 ## Set up
 

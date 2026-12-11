@@ -80,7 +80,7 @@ button:disabled{opacity:.5;cursor:default}
           <label for="startD">Start time</label>
           <div class="inline">
             <input type="date" id="startD" required>
-            <input class="tm" id="startT" required inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off" aria-label="Start time (24-hour)">
+            <input class="tm" id="startT" required inputmode="decimal" placeholder="HH:MM" maxlength="5" autocomplete="off" aria-label="Start time (24-hour)">
           </div>
           <div class="hint" id="startHint"></div>
         </div>
@@ -88,7 +88,7 @@ button:disabled{opacity:.5;cursor:default}
           <label for="endD">End time</label>
           <div class="inline">
             <input type="date" id="endD">
-            <input class="tm" id="endT" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off" aria-label="End time (24-hour)">
+            <input class="tm" id="endT" inputmode="decimal" placeholder="HH:MM" maxlength="5" autocomplete="off" aria-label="End time (24-hour)">
             <button type="button" id="btnNow" title="Set end time to now">Now</button>
           </div>
         </div>
@@ -387,9 +387,10 @@ const isTzi = col => S.dt[col] === "TimeZoneIndependent";
 const toApi = (d, col) => (isTzi(col) ? `${toLocalInput(d)}:00` : d.toISOString());
 const fromApi = (v, col) => (v == null ? null : new Date(isTzi(col) ? v.replace(/Z$/, "") : v));
 const fmtTime = d => d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "?";
-// 24-hour time entry: accepts 19:56, 7:05, 1956 or 705. Returns "HH:MM" or null.
+// 24-hour time entry: accepts 19:56, 7:05, 1956, 705, or "." "," "-" or a space instead of ":"
+// (phone number keypads have no ":" key). Returns "HH:MM" or null.
 const parseTime = t => {
-  const m = String(t).trim().match(/^(\d{1,2}):?(\d{2})$/);
+  const m = String(t).trim().match(/^(\d{1,2})[:.,\s-]?(\d{2})$/);
   if (!m || +m[1] > 23 || +m[2] > 59) return null;
   return `${pad(+m[1])}:${m[2]}`;
 };
@@ -705,8 +706,18 @@ $("form").addEventListener("input", () => { if (loading) touched = true; });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && tok && Date.now() >= tok.exp && !IN_FRAME) accessToken().catch(() => {});
 });
+// While typing a time: turn "." "," "-" or a space into ":", and add the ":" once the digits can only mean
+// one time (1956 -> 19:56, 735 -> 7:35). Deleting is left alone so a ":" can be removed.
+const autoColon = e => {
+  if (e.inputType && e.inputType.startsWith("delete")) return;
+  const el = e.target;
+  let v = el.value.replace(/[.,\s-]/g, ":");
+  if (/^\d{4}$/.test(v) || /^[3-9]\d{2}$/.test(v)) v = `${v.slice(0, -2)}:${v.slice(-2)}`;
+  if (v !== el.value) el.value = v;
+};
 for (const [id, fn] of [["start", onStartInput], ["end", onEndInput]]) {
   $(id + "D").addEventListener("input", fn);
+  $(id + "T").addEventListener("input", autoColon);
   $(id + "T").addEventListener("input", fn);
   $(id + "T").addEventListener("blur", e => {
     const t = parseTime(e.target.value);
